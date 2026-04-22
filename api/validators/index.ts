@@ -12,7 +12,7 @@ export const RedeemSchema = z.object({
 export const RequestVerificationSchema = z.object({
   promoCode: z.string().trim().min(1, 'Código promocional é obrigatório'),
   email: z.string().trim().email('E-mail inválido').min(1, 'E-mail é obrigatório'),
-  captchaToken: z.string().optional().default(''),
+  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório'),
 });
 
 export const RedeemInfluencerSchema = z.object({

@@ -10,6 +10,7 @@ import { FloatingSupport } from './components/FloatingSupport';
 import { ViewRouter } from './components/ViewRouter';
 import { ViewType } from './types/api';
 
+
 // const isPasswordProtected = import.meta.env.VITE_PROTECTED_PASSWORD === 'Y';
 
 export function MainApp() {
@@ -17,9 +18,7 @@ export function MainApp() {
   // const [unlocked, setUnlocked] = useState(() =>
   //   !isPasswordProtected || getIsUnlocked()
   // );
-
   // const handleUnlock = useCallback(() => setUnlocked(true), []);
-
   // if (isPasswordProtected && !unlocked) {
   //   return <PasswordGate onSuccess={handleUnlock} />;
   // }

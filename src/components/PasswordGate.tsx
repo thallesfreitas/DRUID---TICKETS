@@ -5,7 +5,6 @@
 import { useState, FormEvent } from 'react';
 
 const STORAGE_KEY = 'app_unlocked';
-// Vite expõe só variáveis com prefixo VITE_; no .env use: VITE_EXPECTED_PASSWORD=sua_senha
 const EXPECTED_PASSWORD = import.meta.env.VITE_EXPECTED_PASSWORD ?? '';
 
 export function getIsUnlocked(): boolean {

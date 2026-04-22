@@ -14,6 +14,7 @@ import { AppError } from '../types/index.js';
 import { HTTP_STATUS, ERROR_CODES } from '../constants/api.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
 import { verifyRecaptcha } from '../services/recaptchaService.js';
+import { requireBrowserOrigin } from '../middleware/browserOrigin.js';
 
 export function createPublicRoutes(
   codeService: CodeService,
@@ -74,6 +75,7 @@ export function createPublicRoutes(
    */
   router.post(
     '/request-verification',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { promoCode, email, captchaToken } = RequestVerificationSchema.parse(req.body);
       const ip = extractIp(req);
@@ -97,6 +99,7 @@ export function createPublicRoutes(
    */
   router.post(
     '/redeem-influencer',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { email, verificationCode } = RedeemInfluencerSchema.parse(req.body);
       const ip = extractIp(req);
