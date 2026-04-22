@@ -222,7 +222,8 @@ export class DatabaseClient {
       {
         sql: `SELECT setval(
                 pg_get_serial_sequence('user_admin', 'id')::regclass,
-                COALESCE((SELECT MAX(id) FROM user_admin), 0)
+                GREATEST(COALESCE((SELECT MAX(id) FROM user_admin), 1), 1),
+                EXISTS (SELECT 1 FROM user_admin)
               )`,
       },
       {

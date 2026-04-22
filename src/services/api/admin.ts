@@ -13,7 +13,6 @@ import {
 } from '../../types/api';
 import { API_PATHS } from '../../constants/api';
 import { getAdminToken } from '../../lib/adminAuth';
-
 export class AdminService {
   constructor(private client: ApiClient) { }
 

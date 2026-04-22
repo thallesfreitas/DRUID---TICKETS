@@ -16,7 +16,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { adminAuth, signAdminToken } from '../middleware/adminAuth.js';
 import { AppError, SettingsData } from '../types/index.js';
 import { HTTP_STATUS, API_DEFAULTS } from '../constants/api.js';
-
+import { requireBrowserOrigin } from '../middleware/browserOrigin.js';
 function toCsvCell(value: unknown): string {
   const raw = value == null ? '' : String(value);
   const escaped = raw.replace(/"/g, '""');
@@ -40,6 +40,7 @@ export function createAdminRoutes(
    */
   router.post(
     '/request-code',
+
     asyncHandler(async (req, res) => {
       const { email } = AdminRequestCodeSchema.parse(req.body);
       const admin = await adminAuthService.findByEmail(email);
@@ -58,6 +59,7 @@ export function createAdminRoutes(
    */
   router.post(
     '/verify-code',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { email, code } = AdminVerifyCodeSchema.parse(req.body);
       const row = await adminAuthService.findValidCode(email, code);
@@ -84,6 +86,7 @@ export function createAdminRoutes(
    */
   router.post(
     '/clear-brute-force',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const ip = (req.body?.ip as string)?.trim();
       if (ip) {
@@ -101,6 +104,7 @@ export function createAdminRoutes(
    */
   router.get(
     '/codes',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const page = parseInt(req.query.page as string) || 1;
       const search = req.query.search as string;
@@ -117,6 +121,7 @@ export function createAdminRoutes(
    */
   router.get(
     '/email-redemptions',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const page = parseInt(req.query.page as string, 10) || 1;
       const search = (req.query.search as string | undefined)?.trim();
@@ -130,6 +135,7 @@ export function createAdminRoutes(
    */
   router.post(
     '/settings',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const settings = SettingsSchema.parse(req.body) as SettingsData;
       await settingsService.updateMany(settings);
@@ -142,6 +148,7 @@ export function createAdminRoutes(
    */
   router.post(
     '/upload-csv',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { csvData } = CsvUploadSchema.parse(req.body);
 
@@ -179,6 +186,7 @@ export function createAdminRoutes(
    */
   router.get(
     '/import-status/:jobId',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { jobId } = req.params;
 
@@ -198,6 +206,7 @@ export function createAdminRoutes(
    */
   router.get(
     '/export-redeemed',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const rows = await codeService.getRedeemedForExport();
       const filename = `resgates_${Date.now()}.csv`;

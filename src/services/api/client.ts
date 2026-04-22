@@ -5,7 +5,6 @@
 import { ApiError } from '../../types/api';
 import { TIMEOUTS } from '../../constants/api';
 import { getAdminToken, clearAdminToken } from '../../lib/adminAuth';
-
 const ADMIN_AUTH_PATHS = ['/api/admin/request-code', '/api/admin/verify-code'];
 
 function isAdminProtectedPath(path: string): boolean {
@@ -36,7 +35,10 @@ export class ApiClient {
     try {
       const response = await fetch(path, {
         method,
-        headers,
+        headers: {
+          ...headers,
+          'require-browser-origin': 'true',
+        },
         body: body ? JSON.stringify(body) : undefined,
         signal: controller.signal,
       });

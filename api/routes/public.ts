@@ -52,6 +52,7 @@ export function createPublicRoutes(
    */
   router.post(
     '/redeem',
+    requireBrowserOrigin,
     asyncHandler(async (req, res) => {
       const { code, captchaToken } = RedeemSchema.parse(req.body);
       const ip = extractIp(req);
