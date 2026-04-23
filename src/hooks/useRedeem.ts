@@ -86,20 +86,23 @@ export function useRedeem(options: UseRedeemOptions = {}): UseRedeemState {
       e.preventDefault();
       if (!email.trim() || !verificationCode.trim()) return;
 
+      const tokenFn = getCaptchaToken ?? (() => Promise.resolve(''));
       setLoading(true);
       setError(null);
 
       try {
-        const result = await publicService.redeemInfluencer(email, verificationCode);
+        const captchaToken = await tokenFn();
+        const result = await publicService.redeemInfluencer(email, verificationCode, captchaToken);
         setSuccessData(result);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Ocorreu um erro inesperado.';
         setError(message);
       } finally {
+        resetCaptcha?.();
         setLoading(false);
       }
     },
-    [email, verificationCode]
+    [email, verificationCode, getCaptchaToken, resetCaptcha]
   );
 
   const goToIdentifyStep = useCallback(() => {

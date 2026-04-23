@@ -32,7 +32,16 @@ async function verifyTurnstile(token: string, userIp?: string): Promise<boolean>
       body: params.toString(),
     });
 
-    const data = (await res.json()) as { success?: boolean; 'error-codes'?: string[] };
+    const data = (await res.json()) as { success?: boolean; 'error-codes'?: string[]; hostname?: string };
+    if (!data.success) {
+      console.warn('[Turnstile] verification failed', {
+        errorCodes: data['error-codes'],
+        hostname: data.hostname,
+        tokenLen: token.length,
+        hasSecret: !!secretKey,
+        secretPrefix: secretKey.slice(0, 6),
+      });
+    }
     return data.success === true;
   } catch (err) {
     console.error('[Turnstile] verification error:', err);
@@ -42,7 +51,12 @@ async function verifyTurnstile(token: string, userIp?: string): Promise<boolean>
 
 // ─── Função principal (exportada) ────────────────────────────
 export async function verifyRecaptcha(token: string, userIp?: string): Promise<boolean> {
-  if (process.env.NODE_ENV !== 'production' && token === 'dev-bypass') {
+  // Bypass explícito somente quando ENABLE_CAPTCHA_DEV_BYPASS=true.
+  // Nunca habilite em produção. Útil apenas para dev local/ngrok.
+  const bypassEnabled =
+    process.env.NODE_ENV !== 'production' &&
+    process.env.ENABLE_CAPTCHA_DEV_BYPASS === 'true';
+  if (bypassEnabled && token === 'dev-bypass') {
     return true;
   }
 

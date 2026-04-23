@@ -15,6 +15,7 @@ import { HTTP_STATUS, ERROR_CODES } from '../constants/api.js';
 import { ERROR_MESSAGES } from '../constants/messages.js';
 import { verifyRecaptcha } from '../services/recaptchaService.js';
 import { requireBrowserOrigin } from '../middleware/browserOrigin.js';
+import { rateLimit, emailKeyGenerator } from '../middleware/rateLimit.js';
 
 export function createPublicRoutes(
   codeService: CodeService,
@@ -53,12 +54,23 @@ export function createPublicRoutes(
   router.post(
     '/redeem',
     requireBrowserOrigin,
+    rateLimit({ keyPrefix: 'redeem:ip', windowSec: 60, max: 10 }),
     asyncHandler(async (req, res) => {
       const { code, captchaToken } = RedeemSchema.parse(req.body);
       const ip = extractIp(req);
 
+      const block = await bruteForceService.isBlocked(ip);
+      if (block.blocked) {
+        throw new AppError(
+          `Muitas tentativas. Tente novamente em ${block.minutesRemaining} minutos.`,
+          HTTP_STATUS.RATE_LIMIT,
+          'ip_blocked'
+        );
+      }
+
       const captchaOk = await verifyRecaptcha(captchaToken, ip);
       if (!captchaOk) {
+        await bruteForceService.recordFailedAttempt(ip);
         throw new AppError(
           ERROR_MESSAGES.CAPTCHA_REQUIRED,
           HTTP_STATUS.BAD_REQUEST,
@@ -77,18 +89,41 @@ export function createPublicRoutes(
   router.post(
     '/request-verification',
     requireBrowserOrigin,
+    rateLimit({ keyPrefix: 'req-verif:ip:min', windowSec: 60, max: 2 }),
+    rateLimit({ keyPrefix: 'req-verif:ip:hour', windowSec: 3600, max: 5 }),
+    rateLimit({
+      keyPrefix: 'req-verif:email',
+      windowSec: 3600,
+      max: 3,
+      keyGenerator: emailKeyGenerator('email'),
+      message: 'Muitas solicitações para este e-mail. Tente novamente mais tarde.',
+    }),
     asyncHandler(async (req, res) => {
       const { promoCode, email, captchaToken } = RequestVerificationSchema.parse(req.body);
       const ip = extractIp(req);
 
+      const block = await bruteForceService.isBlocked(ip);
+      if (block.blocked) {
+        throw new AppError(
+          `Muitas tentativas. Tente novamente em ${block.minutesRemaining} minutos.`,
+          HTTP_STATUS.RATE_LIMIT,
+          'ip_blocked'
+        );
+      }
+
       const captchaOk = await verifyRecaptcha(captchaToken, ip);
       if (!captchaOk) {
+        await bruteForceService.recordFailedAttempt(ip);
         throw new AppError(
           ERROR_MESSAGES.CAPTCHA_REQUIRED,
           HTTP_STATUS.BAD_REQUEST,
           ERROR_CODES.CAPTCHA_REQUIRED
         );
       }
+
+      // Conta toda tentativa no bucket de brute force (não só falhas de captcha).
+      // Impede abuso por e-mails rotacionados do mesmo IP mesmo com captchas válidos.
+      await bruteForceService.recordFailedAttempt(ip);
 
       const result = await redeemService.requestVerification(promoCode, email);
       res.json(result);
@@ -101,23 +136,42 @@ export function createPublicRoutes(
   router.post(
     '/redeem-influencer',
     requireBrowserOrigin,
+    rateLimit({ keyPrefix: 'redeem-inf:ip:min', windowSec: 60, max: 3 }),
+    rateLimit({ keyPrefix: 'redeem-inf:ip:hour', windowSec: 3600, max: 5 }),
+    rateLimit({
+      keyPrefix: 'redeem-inf:email',
+      windowSec: 3600,
+      max: 10,
+      keyGenerator: emailKeyGenerator('email'),
+      message: 'Muitas tentativas para este e-mail. Tente novamente mais tarde.',
+    }),
     asyncHandler(async (req, res) => {
-      const { email, verificationCode } = RedeemInfluencerSchema.parse(req.body);
+      const { email, verificationCode, captchaToken } = RedeemInfluencerSchema.parse(req.body);
       const ip = extractIp(req);
 
-      const result = await redeemService.redeemInfluencer(email, verificationCode, ip);
-      res.json(result);
-    })
-  );
+      const block = await bruteForceService.isBlocked(ip);
+      if (block.blocked) {
+        throw new AppError(
+          `Muitas tentativas. Tente novamente em ${block.minutesRemaining} minutos.`,
+          HTTP_STATUS.RATE_LIMIT,
+          'ip_blocked'
+        );
+      }
 
-  /**
-   * GET /api/stats - Estatísticas públicas
-   */
-  router.get(
-    '/stats',
-    asyncHandler(async (req, res) => {
-      const stats = await statsService.getStats();
-      res.json(stats);
+      const captchaOk = await verifyRecaptcha(captchaToken, ip);
+      if (!captchaOk) {
+        await bruteForceService.recordFailedAttempt(ip);
+        throw new AppError(
+          ERROR_MESSAGES.CAPTCHA_REQUIRED,
+          HTTP_STATUS.BAD_REQUEST,
+          ERROR_CODES.CAPTCHA_REQUIRED
+        );
+      }
+
+      const result = await redeemService.redeemInfluencer(email, verificationCode, ip);
+      // Resgate concluído com sucesso — limpa contador.
+      await bruteForceService.clearAttempts(ip);
+      res.json(result);
     })
   );
 

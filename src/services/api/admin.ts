@@ -27,14 +27,17 @@ export class AdminService {
    * Obtém estatísticas em tempo real (total, utilizados, disponíveis, últimos 10 resgates)
    */
   async getStats(): Promise<Stats> {
-    return this.client.get<Stats>(API_PATHS.PUBLIC.STATS);
+    return this.client.get<Stats>(API_PATHS.ADMIN.STATS);
   }
 
   /**
    * Solicita código de login por e-mail
    */
-  async requestCode(email: string): Promise<{ message: string }> {
-    return this.client.post<{ message: string }>(API_PATHS.ADMIN.REQUEST_CODE, { email });
+  async requestCode(email: string, captchaToken: string): Promise<{ message: string }> {
+    return this.client.post<{ message: string }>(API_PATHS.ADMIN.REQUEST_CODE, {
+      email,
+      captchaToken,
+    });
   }
 
   /**

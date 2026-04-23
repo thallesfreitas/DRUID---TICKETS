@@ -149,6 +149,8 @@ export class DatabaseClient {
           link TEXT NOT NULL,
           is_used BOOLEAN DEFAULT false,
           used_at TIMESTAMPTZ,
+           used_out BOOLEAN DEFAULT false,
+           used_out_at TIMESTAMPTZ,
           ip_address TEXT
         )`,
       },

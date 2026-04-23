@@ -10,8 +10,16 @@ import { CodeService } from './codeService.js';
 import { SettingsService } from './settingsService.js';
 import { BruteForceService } from './bruteForceService.js';
 import { EmailService } from './emailService.js';
+import { normalizeEmail } from '../utils/emailNormalize.js';
+import { isEmailDomainValid } from '../utils/mxValidator.js';
 
 const DEFAULT_PROMO_CODE = 'OREIDOFOGO';
+
+// Cooldown mínimo entre solicitações de OTP para o mesmo e-mail (segundos).
+const OTP_RESEND_COOLDOWN_SEC = 60;
+
+// Limite de resgates bem-sucedidos por IP (vida toda da promoção).
+const MAX_REDEMPTIONS_PER_IP = Number(process.env.MAX_REDEMPTIONS_PER_IP || 2);
 
 interface ClaimedCodeRow {
   id: number;
@@ -90,6 +98,34 @@ export class RedeemService {
         ERROR_MESSAGES.EMAIL_ALREADY_REDEEMED,
         HTTP_STATUS.CONFLICT,
         ERROR_CODES.EMAIL_ALREADY_REDEEMED
+      );
+    }
+
+    // Cooldown: impede regeneração abusiva de OTPs para o mesmo e-mail.
+    const existingCode = await this.db!.execute<{ created_at: string }>({
+      sql: 'SELECT created_at FROM verification_codes WHERE email = $1 LIMIT 1',
+      args: [normalizedEmail],
+    });
+
+    if (existingCode[0]) {
+      const lastCreatedAt = new Date(existingCode[0].created_at).getTime();
+      const elapsedSec = (Date.now() - lastCreatedAt) / 1000;
+      if (elapsedSec < OTP_RESEND_COOLDOWN_SEC) {
+        const retrySec = Math.ceil(OTP_RESEND_COOLDOWN_SEC - elapsedSec);
+        throw new AppError(
+          `Aguarde ${retrySec} segundos antes de solicitar um novo código.`,
+          HTTP_STATUS.RATE_LIMIT,
+          'otp_resend_cooldown'
+        );
+      }
+    }
+
+    const domainValid = await isEmailDomainValid(normalizedEmail);
+    if (!domainValid) {
+      throw new AppError(
+        'Domínio de e-mail inválido.',
+        HTTP_STATUS.BAD_REQUEST,
+        'invalid_email_domain'
       );
     }
 
@@ -216,6 +252,20 @@ export class RedeemService {
         );
       }
 
+      const ipCountRows = await tx.execute<{ count: string }>({
+        sql: 'SELECT COUNT(*)::text AS count FROM codes WHERE ip_address = $1 AND is_used = true',
+        args: [ip],
+      });
+
+      const ipCount = Number(ipCountRows[0]?.count || 0);
+      if (ipCount >= MAX_REDEMPTIONS_PER_IP) {
+        throw new AppError(
+          'Limite de resgates atingido para este endereço.',
+          HTTP_STATUS.RATE_LIMIT,
+          'ip_redemption_limit'
+        );
+      }
+
       const claimedCodeRows = await tx.execute<ClaimedCodeRow>({
         sql: `WITH picked_code AS (
                 SELECT id, link
@@ -295,10 +345,6 @@ export class RedeemService {
   private getConfiguredPromoCode(): string {
     return (process.env.PROMO_FIXED_CODE || DEFAULT_PROMO_CODE).trim().toUpperCase();
   }
-}
-
-function normalizeEmail(email: string): string {
-  return email.trim().toLowerCase();
 }
 
 function generateVerificationCode(): string {

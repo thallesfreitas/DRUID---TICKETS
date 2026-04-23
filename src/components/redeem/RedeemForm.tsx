@@ -59,11 +59,13 @@ export function RedeemForm({
   const isEnterprise = recaptchaMode === 'enterprise';
 
   useEffect(() => {
-    if (step !== 'identify') {
-      setShowTurnstile(false);
-      autoSubmittedRef.current = false;
-      renderedRef.current = false;
+    if (step === 'identify') {
+      // Mantém estado; widget do step 'verify' é controlado separadamente abaixo.
+      return;
     }
+    autoSubmittedRef.current = false;
+    renderedRef.current = false;
+    setShowTurnstile(false);
   }, [step]);
 
   useEffect(() => {
@@ -73,6 +75,19 @@ export function RedeemForm({
       onRecaptchaRender('recaptcha-container');
     }
   }, [step, showTurnstile, recaptchaReady, onRecaptchaRender, isEnterprise]);
+
+  // No step 'verify' renderiza o widget automaticamente (precisamos de novo token para redeem-influencer).
+  const verifyWidgetRenderedRef = useRef(false);
+  useEffect(() => {
+    if (step !== 'verify' || isEnterprise) return;
+    if (recaptchaReady && !verifyWidgetRenderedRef.current && onRecaptchaRender) {
+      verifyWidgetRenderedRef.current = true;
+      onRecaptchaRender('recaptcha-container-verify');
+    }
+    if (step !== 'verify') {
+      verifyWidgetRenderedRef.current = false;
+    }
+  }, [step, recaptchaReady, onRecaptchaRender, isEnterprise]);
 
   useEffect(() => {
     if (!recaptchaToken) autoSubmittedRef.current = false;
@@ -120,7 +135,7 @@ export function RedeemForm({
     isDisabled ||
     (step === 'identify'
       ? (isEnterprise ? !recaptchaReady : (showTurnstile ? !recaptchaToken : false))
-      : verificationCode.trim().length !== 6);
+      : verificationCode.trim().length !== 6 || (!isEnterprise && !recaptchaToken));
 
   return (
     <div className="bg-white p-8 rounded-3xl shadow-xl shadow-slate-200/50 border border-slate-100">
@@ -210,6 +225,12 @@ export function RedeemForm({
                 className="w-full px-5 py-4 bg-slate-50 border-2 border-slate-100 rounded-2xl focus:ring-2 focus:ring-orange-500 focus:border-orange-500 focus:bg-white transition-all outline-none font-mono tracking-[0.4em] text-center text-lg"
               />
             </div>
+
+            {!isEnterprise && (
+              <div className="flex items-center justify-center w-full">
+                <div id="recaptcha-container-verify" className="cf-turnstile" data-size="compact" />
+              </div>
+            )}
 
             <button
               type="button"

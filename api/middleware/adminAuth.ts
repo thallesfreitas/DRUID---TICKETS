@@ -7,7 +7,13 @@ import jwt from 'jsonwebtoken';
 import { AppError } from '../types/index.js';
 import { HTTP_STATUS } from '../constants/api.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || process.env.druidtickets_JWT_SECRET || 'dev-secret-change-in-production';
+const JWT_SECRET = (process.env.JWT_SECRET || process.env.druidtickets_JWT_SECRET || '').trim();
+
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  throw new Error(
+    'JWT_SECRET ausente ou muito curto. Defina JWT_SECRET (>=32 chars) nas variáveis de ambiente antes de iniciar a API.'
+  );
+}
 
 export interface AdminPayload {
   sub: number;
@@ -38,6 +44,6 @@ export function signAdminToken(adminId: number, email: string): string {
   return jwt.sign(
     { sub: adminId, email } as AdminPayload,
     JWT_SECRET,
-    { expiresIn: '24h' }
+    { expiresIn: '2h' }
   );
 }

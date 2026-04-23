@@ -3,7 +3,7 @@
  */
 
 import { ApiClient } from './client';
-import { Settings, RedeemResult, Stats, VerificationRequestResult } from '../../types/api';
+import { Settings, RedeemResult, VerificationRequestResult } from '../../types/api';
 import { API_PATHS } from '../../constants/api';
 
 export class PublicService {
@@ -28,17 +28,15 @@ export class PublicService {
     });
   }
 
-  async redeemInfluencer(email: string, verificationCode: string): Promise<RedeemResult> {
+  async redeemInfluencer(
+    email: string,
+    verificationCode: string,
+    captchaToken: string
+  ): Promise<RedeemResult> {
     return this.client.post<RedeemResult>(API_PATHS.PUBLIC.REDEEM_INFLUENCER, {
       email,
       verificationCode,
+      captchaToken,
     });
-  }
-
-  /**
-   * Obtém estatísticas
-   */
-  async getStats(): Promise<Stats> {
-    return this.client.get<Stats>(API_PATHS.PUBLIC.STATS);
   }
 }

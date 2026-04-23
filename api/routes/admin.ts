@@ -17,6 +17,19 @@ import { adminAuth, signAdminToken } from '../middleware/adminAuth.js';
 import { AppError, SettingsData } from '../types/index.js';
 import { HTTP_STATUS, API_DEFAULTS } from '../constants/api.js';
 import { requireBrowserOrigin } from '../middleware/browserOrigin.js';
+import { rateLimit, emailKeyGenerator } from '../middleware/rateLimit.js';
+import { verifyRecaptcha } from '../services/recaptchaService.js';
+import { ERROR_MESSAGES } from '../constants/messages.js';
+import { ERROR_CODES } from '../constants/api.js';
+
+function extractIp(req: import('express').Request): string {
+  const raw =
+    req.ip ||
+    (req.headers['x-forwarded-for'] as string | undefined) ||
+    (req.headers['x-real-ip'] as string | undefined) ||
+    'unknown';
+  return String(raw).split(',')[0]?.trim() || 'unknown';
+}
 function toCsvCell(value: unknown): string {
   const raw = value == null ? '' : String(value);
   const escaped = raw.replace(/"/g, '""');
@@ -40,9 +53,45 @@ export function createAdminRoutes(
    */
   router.post(
     '/request-code',
-
+    requireBrowserOrigin,
+    rateLimit({ keyPrefix: 'admin-req-code:ip', windowSec: 60, max: 10 }),
+    rateLimit({
+      keyPrefix: 'admin-req-code:email',
+      windowSec: 3600,
+      max: 3,
+      keyGenerator: emailKeyGenerator('email'),
+      message: 'Muitas solicitações para este e-mail. Tente novamente mais tarde.',
+    }),
     asyncHandler(async (req, res) => {
-      const { email } = AdminRequestCodeSchema.parse(req.body);
+      const { email, captchaToken } = AdminRequestCodeSchema.parse(req.body);
+      const ip = extractIp(req);
+
+      const block = await bruteForceService.isBlocked(ip);
+      if (block.blocked) {
+        throw new AppError(
+          `Muitas tentativas. Tente novamente em ${block.minutesRemaining} minutos.`,
+          HTTP_STATUS.RATE_LIMIT,
+          'ip_blocked'
+        );
+      }
+
+      const captchaOk = await verifyRecaptcha(captchaToken, ip);
+      if (!captchaOk) {
+        await bruteForceService.recordFailedAttempt(ip);
+        throw new AppError(
+          ERROR_MESSAGES.CAPTCHA_REQUIRED,
+          HTTP_STATUS.BAD_REQUEST,
+          ERROR_CODES.CAPTCHA_REQUIRED
+        );
+      }
+
+      // Hard cap persistido no banco (defense-in-depth além do rate limit em memória).
+      const recent = await adminAuthService.countRecentCodes(email, 60);
+      if (recent >= 3) {
+        res.json({ message: 'Se o e-mail estiver cadastrado, você receberá um código em instantes.' });
+        return;
+      }
+
       const admin = await adminAuthService.findByEmail(email);
       if (!admin) {
         res.json({ message: 'Se o e-mail estiver cadastrado, você receberá um código em instantes.' });
@@ -60,25 +109,47 @@ export function createAdminRoutes(
   router.post(
     '/verify-code',
     requireBrowserOrigin,
+    rateLimit({ keyPrefix: 'admin-verify-code:ip', windowSec: 60, max: 10 }),
+    rateLimit({
+      keyPrefix: 'admin-verify-code:email',
+      windowSec: 900,
+      max: 10,
+      keyGenerator: emailKeyGenerator('email'),
+      message: 'Muitas tentativas para este e-mail. Tente novamente mais tarde.',
+    }),
     asyncHandler(async (req, res) => {
       const { email, code } = AdminVerifyCodeSchema.parse(req.body);
+      const ip = extractIp(req);
+
       const row = await adminAuthService.findValidCode(email, code);
       if (!row) {
+        await bruteForceService.recordFailedAttempt(ip);
         throw new AppError('Código inválido ou expirado.', HTTP_STATUS.UNAUTHORIZED, 'invalid_code');
       }
-      if (row.id !== 0) {
-        await adminAuthService.deleteCode(row.id);
-      }
+      await adminAuthService.deleteCode(row.id);
       const admin = await adminAuthService.findByEmail(email);
       if (!admin) {
         throw new AppError('Usuário não encontrado.', HTTP_STATUS.UNAUTHORIZED, 'invalid_credentials');
       }
+      await bruteForceService.clearAttempts(ip);
       const token = signAdminToken(admin.id, admin.email);
       res.json({ success: true, token });
     })
   );
 
   router.use(adminAuth);
+
+  /**
+   * GET /api/admin/stats - Estatísticas protegidas (antes público em /api/stats)
+   */
+  router.get(
+    '/stats',
+    requireBrowserOrigin,
+    asyncHandler(async (_req, res) => {
+      const stats = await statsService.getStats();
+      res.json(stats);
+    })
+  );
 
   /**
    * POST /api/admin/clear-brute-force - Limpa bloqueios de força bruta (por IP ou todos)

@@ -33,9 +33,27 @@ export function requireBrowserOrigin(req: Request, _res: Response, next: NextFun
 
   const hasAllowedOrigin = !!origin && allowedOrigins.includes(origin);
   const hasAllowedReferer = !!referer && allowedOrigins.some((allowed) => referer.startsWith(`${allowed}/`) || referer === allowed);
-  const hasBrowserFetchMetadata = fetchSite === 'same-origin' || fetchSite === 'same-site' || fetchSite === 'none';
 
-  if (!(hasAllowedOrigin || hasAllowedReferer) || !hasBrowserFetchMetadata) {
+  // Em produção exigimos origem explícita do browser (rejeita server-to-server que envia sec-fetch-site: none).
+  // Em dev mantemos flexibilidade para ferramentas locais.
+  const isProd = process.env.NODE_ENV === 'production';
+  const hasBrowserFetchMetadata = isProd
+    ? fetchSite === 'same-origin' || fetchSite === 'same-site'
+    : fetchSite === 'same-origin' || fetchSite === 'same-site' || fetchSite === 'none' || fetchSite === '';
+
+  // Em produção exigimos Origin explícito (Referer sozinho é mais fácil de forjar).
+  const hasValidOrigin = isProd ? hasAllowedOrigin : hasAllowedOrigin || hasAllowedReferer;
+
+  if (!hasValidOrigin || !hasBrowserFetchMetadata) {
+    console.warn('[browserOrigin] forbidden', {
+      path: req.path,
+      origin,
+      referer,
+      fetchSite,
+      allowedOrigins,
+      hasAllowedOrigin,
+      hasBrowserFetchMetadata,
+    });
     next(new AppError('Acesso não autorizado.', HTTP_STATUS.FORBIDDEN, 'forbidden_origin'));
     return;
   }

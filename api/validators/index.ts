@@ -3,43 +3,64 @@
  */
 
 import { z } from 'zod';
+import { isDisposableEmail } from '../constants/disposableEmailDomains.js';
+import { normalizeEmail } from '../utils/emailNormalize.js';
+
+const emailField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .email('E-mail inválido')
+  .max(254, 'E-mail muito longo')
+  .transform((value) => normalizeEmail(value))
+  .refine((value) => !isDisposableEmail(value), {
+    message: 'E-mails descartáveis não são permitidos.',
+  });
 
 export const RedeemSchema = z.object({
-  code: z.string().min(1, 'Código é obrigatório'),
-  captchaToken: z.string().min(1, 'reCAPTCHA é obrigatório'),
+  code: z.string().trim().min(1, 'Código é obrigatório').max(64, 'Código inválido'),
+  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório').max(4096),
 });
 
 export const RequestVerificationSchema = z.object({
-  promoCode: z.string().trim().min(1, 'Código promocional é obrigatório'),
-  email: z.string().trim().email('E-mail inválido').min(1, 'E-mail é obrigatório'),
-  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório'),
+  promoCode: z.string().trim().min(1, 'Código promocional é obrigatório').max(64),
+  email: emailField,
+  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório').max(4096),
 });
 
 export const RedeemInfluencerSchema = z.object({
-  email: z.string().trim().email('E-mail inválido').min(1, 'E-mail é obrigatório'),
+  email: emailField,
   verificationCode: z.string().trim().regex(/^\d{6}$/, 'Código de validação deve ter 6 dígitos'),
+  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório').max(4096),
 });
 
+// ~10MB de texto cru (≈ 500k linhas curtas). Cobre importações grandes legítimas e barra DoS.
+const CSV_MAX_CHARS = 10 * 1024 * 1024;
+
 export const CsvUploadSchema = z.object({
-  csvData: z.string().min(1, 'CSV não pode estar vazio'),
+  csvData: z
+    .string()
+    .min(1, 'CSV não pode estar vazio')
+    .max(CSV_MAX_CHARS, 'CSV excede o tamanho máximo permitido'),
 });
 
 export const SettingsSchema = z.object({
-  start_date: z.string().optional().default(''),
-  end_date: z.string().optional().default(''),
+  start_date: z.string().max(64).optional().default(''),
+  end_date: z.string().max(64).optional().default(''),
 });
 
 export const AdminLoginSchema = z.object({
-  password: z.string().min(1, 'Senha é obrigatória'),
+  password: z.string().min(1, 'Senha é obrigatória').max(256),
 });
 
 export const AdminRequestCodeSchema = z.object({
-  email: z.string().email('E-mail inválido').min(1, 'E-mail é obrigatório'),
+  email: emailField,
+  captchaToken: z.string().trim().min(1, 'reCAPTCHA é obrigatório').max(4096),
 });
 
 export const AdminVerifyCodeSchema = z.object({
-  email: z.string().email('E-mail inválido').min(1, 'E-mail é obrigatório'),
-  code: z.string().min(1, 'Código é obrigatório'),
+  email: emailField,
+  code: z.string().trim().regex(/^\d{6}$/, 'Código inválido'),
 });
 
 export type RedeemRequest = z.infer<typeof RedeemSchema>;

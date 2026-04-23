@@ -3,12 +3,13 @@
  * Passo 1: e-mail + "Receber código" | Passo 2: código + "Entrar"
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Mail, KeyRound, Loader2 } from 'lucide-react';
 import { AdminService } from '@/services/api/admin';
 import { apiClient } from '@/services/api/client';
 import { setAdminToken } from '@/lib/adminAuth';
+import { useRecaptchaV2 } from '@/hooks/useRecaptchaV2';
 
 const adminService = new AdminService(apiClient);
 
@@ -24,6 +25,14 @@ export function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const { token: captchaToken, ready: captchaReady, renderWidget, resetWidget, siteKey } = useRecaptchaV2();
+
+  useEffect(() => {
+    if (step === 'email' && captchaReady && siteKey) {
+      renderWidget('admin-login-captcha');
+    }
+  }, [step, captchaReady, renderWidget, siteKey]);
+
   const handleRequestCode = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -33,13 +42,18 @@ export function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
       setError('Informe o e-mail.');
       return;
     }
+    if (!captchaToken) {
+      setError('Complete a verificação anti-bot.');
+      return;
+    }
     setLoading(true);
     try {
-      await adminService.requestCode(trimmed);
+      await adminService.requestCode(trimmed, captchaToken);
       setMessage('Se o e-mail estiver cadastrado, você receberá um código em instantes.');
       setStep('code');
     } catch (err: any) {
       setError(err?.message || 'Erro ao enviar código.');
+      resetWidget();
     } finally {
       setLoading(false);
     }
@@ -110,10 +124,11 @@ export function AdminLoginView({ onSuccess }: AdminLoginViewProps) {
                     />
                   </div>
                 </div>
+                <div id="admin-login-captcha" className="flex justify-center" />
                 {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !captchaToken}
                   className="w-full py-3 px-4 bg-orange-600 text-white font-medium rounded-xl hover:bg-orange-700 disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                   {loading ? (

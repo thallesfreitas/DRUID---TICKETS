@@ -24,8 +24,42 @@ export async function createApp() {
   app.set('trust proxy', true);
 
   // ===== Middleware =====
-  app.use(express.json({ limit: '50mb' }));
-  app.use(express.urlencoded({ limit: '50mb', extended: true }));
+  // Limite pequeno global; o upload de CSV é re-parseado em sua rota dedicada (autenticada).
+  app.use((req, res, next) => {
+    if (req.path === '/api/admin/upload-csv') {
+      express.json({ limit: '12mb' })(req, res, next);
+      return;
+    }
+    express.json({ limit: '1mb' })(req, res, next);
+  });
+  app.use(express.urlencoded({ limit: '1mb', extended: true }));
+
+  // ===== Logging estruturado =====
+  app.use((req, res, next) => {
+    const start = Date.now();
+    const ip =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.ip ||
+      'unknown';
+    res.on('finish', () => {
+      const ms = Date.now() - start;
+      // Logar apenas rotas da API para evitar ruído de assets.
+      if (!req.path.startsWith('/api')) return;
+      const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info';
+      const logLine = {
+        t: new Date().toISOString(),
+        level,
+        method: req.method,
+        path: req.path,
+        status: res.statusCode,
+        ms,
+        ip,
+      };
+      const stream = level === 'error' || level === 'warn' ? console.error : console.log;
+      stream(JSON.stringify(logLine));
+    });
+    next();
+  });
 
   // ===== Inicializar banco de dados =====
   try {

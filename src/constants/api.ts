@@ -9,7 +9,6 @@ export const API_PATHS = {
     REDEEM: '/api/redeem',
     REQUEST_VERIFICATION: '/api/request-verification',
     REDEEM_INFLUENCER: '/api/redeem-influencer',
-    STATS: '/api/stats',
   },
   ADMIN: {
     REQUEST_CODE: '/api/admin/request-code',
@@ -20,6 +19,7 @@ export const API_PATHS = {
     IMPORT_STATUS: '/api/admin/import-status',
     EXPORT_REDEEMED: '/api/admin/export-redeemed',
     EMAIL_REDEMPTIONS: '/api/admin/email-redemptions',
+    STATS: '/api/admin/stats',
   },
 } as const;
 

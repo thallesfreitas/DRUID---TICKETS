@@ -23,9 +23,6 @@ export interface AdminLoginCodeRow {
 const CODE_TTL_MINUTES = 15;
 const CODE_LENGTH = 6;
 
-// Código fixo temporário: aceita login de qualquer email cadastrado em user_admin (remover em produção)
-const FIXED_ADMIN_CODE = '123456';
-
 export class AdminAuthService {
   constructor(private db: DatabaseClient) {}
 
@@ -52,16 +49,9 @@ export class AdminAuthService {
     return { code, expiresAt: expiresStr };
   }
 
-  // Find valid (non-expired) code for email, or accept fixed code for any registered admin
+  // Find valid (non-expired) code for email
   async findValidCode(email: string, code: string): Promise<AdminLoginCodeRow | null> {
     const trimmed = code.trim();
-    if (trimmed === FIXED_ADMIN_CODE) {
-      const admin = await this.findByEmail(email);
-      if (admin) {
-        return { id: 0, email: admin.email, code: trimmed, expires_at: '', created_at: '' };
-      }
-      return null;
-    }
     const normalized = email.trim().toLowerCase();
     const rows = await this.db.execute<AdminLoginCodeRow>({
       sql: `SELECT id, email, code, expires_at, created_at FROM admin_login_codes
@@ -69,6 +59,18 @@ export class AdminAuthService {
       args: [normalized, trimmed],
     });
     return rows[0] || null;
+  }
+
+  // Count login codes created for an email within the last N minutes (rate limit helper)
+  async countRecentCodes(email: string, withinMinutes: number): Promise<number> {
+    const normalized = email.trim().toLowerCase();
+    const rows = await this.db.execute<{ count: string | number }>({
+      sql: `SELECT COUNT(*)::int AS count FROM admin_login_codes
+            WHERE LOWER(email) = $1 AND created_at > NOW() - ($2 || ' minutes')::INTERVAL`,
+      args: [normalized, String(withinMinutes)],
+    });
+    const raw = rows[0]?.count ?? 0;
+    return typeof raw === 'string' ? parseInt(raw, 10) : raw;
   }
 
   // Invalidate code after successful use
